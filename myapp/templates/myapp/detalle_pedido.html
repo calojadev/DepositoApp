@@ -1,0 +1,329 @@
+{% extends 'myapp/base.html' %}
+
+{% block title %}Pedido #{{ pedido.id }} — Gestión de Pedidos{% endblock %}
+{% block nav_pedidos %}active{% endblock %}
+{% block page_title %}Detalle Pedido #{{ pedido.id }}{% endblock %}
+
+{% block content %}
+
+{% comment %} Determinar si se muestran checkboxes según rol y estado del pedido {% endcomment %}
+{% if user.rol == 'operador' and not user.is_staff and pedido.estado == 'en_preparacion' %}
+  {% with es_operador_preparando=True es_supervisor_verificando=False %}
+  {% endwith %}
+{% endif %}
+
+<div class="row g-4">
+  <!-- Cabecera del pedido -->
+  <div class="col-12">
+    <div class="card border-0 shadow-sm">
+      <div class="card-body">
+        <div class="row align-items-center">
+          <div class="col-md-8">
+            <h5 class="mb-1 fw-bold">Pedido #{{ pedido.id }}</h5>
+            {% if pedido.nombre_cliente %}
+            <div class="fw-semibold mb-1"><i class="bi bi-person-fill me-1"></i>{{ pedido.nombre_cliente }}</div>
+            {% endif %}
+            <div class="text-muted small">
+              <i class="bi bi-person me-1"></i>
+              {{ pedido.usuario.get_full_name|default:pedido.usuario.username|default:"—" }}
+              &nbsp;|&nbsp;
+              <i class="bi bi-calendar me-1"></i>
+              {{ pedido.fecha_pedido|date:"d/m/Y H:i" }}
+              {% if pedido.fecha_entrega %}
+              &nbsp;|&nbsp;
+              <i class="bi bi-calendar-check me-1"></i>
+              Entrega: {{ pedido.fecha_entrega|date:"d/m/Y" }}
+              {% endif %}
+            </div>
+            {% if pedido.observaciones %}
+            <p class="mt-2 mb-0 text-muted small"><i class="bi bi-chat-left-text me-1"></i>{{ pedido.observaciones }}</p>
+            {% endif %}
+          </div>
+          <div class="col-md-4 text-md-end mt-3 mt-md-0">
+            {% if pedido.prioridad == 'urgente' %}
+              <span class="badge bg-danger me-1">Urgente</span>
+            {% elif pedido.prioridad == 'alta' %}
+              <span class="badge bg-warning text-dark me-1">Alta</span>
+            {% elif pedido.prioridad == 'media' %}
+              <span class="badge bg-info me-1">Media</span>
+            {% else %}
+              <span class="badge bg-secondary me-1">Baja</span>
+            {% endif %}
+
+            {% if pedido.tipo_entrega == 'entrega' %}
+              <span class="badge bg-primary me-1"><i class="bi bi-truck"></i> En puerta</span>
+            {% else %}
+              <span class="badge bg-secondary me-1"><i class="bi bi-shop"></i> Retiro</span>
+            {% endif %}
+
+            {% if pedido.estado == 'pendiente' %}
+              <span class="badge bg-warning text-dark fs-6">Pendiente</span>
+            {% elif pedido.estado == 'en_preparacion' %}
+              <span class="badge bg-info fs-6">En Preparación</span>
+            {% elif pedido.estado == 'completado' %}
+              <span class="badge bg-success fs-6">Completado</span>
+            {% elif pedido.estado == 'despachado' %}
+              <span class="badge bg-dark fs-6">Despachado</span>
+            {% elif pedido.estado == 'cancelado' %}
+              <span class="badge bg-danger fs-6">Cancelado</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tabla de líneas del pedido -->
+  <div class="col-12">
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white border-0 pt-3">
+        <h6 class="mb-0 fw-bold"><i class="bi bi-list-check me-2"></i>Productos del Pedido</h6>
+      </div>
+      <div class="card-body p-0">
+        <table class="table table-hover mb-0">
+          <thead class="table-light">
+            <tr>
+              {% if user.rol == 'operador' and not user.is_staff and pedido.estado == 'en_preparacion' %}
+              <th class="ps-3 text-center" style="width:50px">✓</th>
+              {% elif pedido.estado == 'completado' and user.rol == 'supervisor' or pedido.estado == 'completado' and user.is_staff %}
+              <th class="ps-3 text-center" style="width:50px">✓</th>
+              {% endif %}
+              <th class="ps-3">Producto</th>
+              <th class="text-center">Cant. Solicitada</th>
+              <th class="text-center">Cant. Despachada</th>
+              <th class="text-center">Estado Línea</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for detalle in detalles %}
+            <tr id="fila-detalle-{{ detalle.id }}">
+              {% if user.rol == 'operador' and not user.is_staff and pedido.estado == 'en_preparacion' %}
+              <td class="text-center">
+                <input type="checkbox"
+                       class="form-check-input linea-check"
+                       style="width:1.3em;height:1.3em;cursor:pointer"
+                       data-url="{% url 'toggle_linea' pedido.id detalle.id %}"
+                       data-detalle-id="{{ detalle.id }}"
+                       {% if detalle.estado_linea == 'completado' %}checked{% endif %}>
+              </td>
+              {% elif pedido.estado == 'completado' and user.rol == 'supervisor' or pedido.estado == 'completado' and user.is_staff %}
+              <td class="text-center">
+                <input type="checkbox"
+                       class="form-check-input linea-check"
+                       style="width:1.3em;height:1.3em;cursor:pointer"
+                       data-url="{% url 'toggle_linea' pedido.id detalle.id %}"
+                       data-detalle-id="{{ detalle.id }}"
+                       {% if detalle.estado_linea == 'completado' %}checked{% endif %}>
+              </td>
+              {% endif %}
+              <td class="ps-3 fw-semibold">{{ detalle.producto.nombre }}</td>
+              <td class="text-center">{{ detalle.cantidad_solicitada }}</td>
+              <td class="text-center">{{ detalle.cantidad_despachada }}</td>
+              <td class="text-center">
+                <span class="badge-estado-linea" id="badge-linea-{{ detalle.id }}">
+                  {% if detalle.estado_linea == 'pendiente' %}
+                    <span class="badge bg-warning text-dark">Pendiente</span>
+                  {% elif detalle.estado_linea == 'completado' %}
+                    <span class="badge bg-success">Completado</span>
+                  {% elif detalle.estado_linea == 'parcial' %}
+                    <span class="badge bg-info">Parcial</span>
+                  {% elif detalle.estado_linea == 'despachado' %}
+                    <span class="badge bg-dark">Despachado</span>
+                  {% elif detalle.estado_linea == 'cancelado' %}
+                    <span class="badge bg-danger">Cancelado</span>
+                  {% endif %}
+                </span>
+              </td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="5" class="text-center text-muted py-4">Este pedido no tiene productos cargados.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Acciones según rol -->
+  <div class="col-12">
+    <div class="d-flex gap-2 flex-wrap align-items-center">
+      <a href="{% url 'pedidos' %}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i> Volver
+      </a>
+
+      <!-- Botón editar: vendedor (propio), supervisor, admin -->
+      {% if pedido.estado != 'despachado' and pedido.estado != 'cancelado' %}
+        {% if user.rol == 'admin' or user.is_staff %}
+        <a href="{% url 'editar_pedido' pedido.id %}" class="btn btn-outline-warning">
+          <i class="bi bi-pencil me-1"></i> Editar
+        </a>
+        {% elif user.rol == 'supervisor' %}
+        <a href="{% url 'editar_pedido' pedido.id %}" class="btn btn-outline-warning">
+          <i class="bi bi-pencil me-1"></i> Editar
+        </a>
+        {% elif user.rol == 'vendedor' and pedido.usuario == user %}
+        <a href="{% url 'editar_pedido' pedido.id %}" class="btn btn-outline-warning">
+          <i class="bi bi-pencil me-1"></i> Editar
+        </a>
+        {% endif %}
+      {% endif %}
+
+      <!-- Botón "Marcar como Completado" para operador (pedido en_preparacion) -->
+      {% if user.rol == 'operador' and not user.is_staff and pedido.estado == 'en_preparacion' %}
+      <form method="post" action="{% url 'cambiar_estado' pedido.id %}">
+        {% csrf_token %}
+        <input type="hidden" name="estado" value="completado" />
+        <button type="submit" class="btn btn-success" id="btn-completar"
+                {% if not todas_completadas %}disabled title="Verifica todos los productos primero"{% endif %}>
+          <i class="bi bi-check-lg me-1"></i> Marcar como Completado
+        </button>
+      </form>
+      {% endif %}
+
+      <!-- Botón "Despachar" para supervisor (pedido completado) -->
+      {% if pedido.estado == 'completado' and user.rol == 'supervisor' or pedido.estado == 'completado' and user.is_staff %}
+      <form method="post" action="{% url 'cambiar_estado' pedido.id %}">
+        {% csrf_token %}
+        <input type="hidden" name="estado" value="despachado" />
+        <button type="submit" class="btn btn-dark" id="btn-despachar"
+                {% if not todas_completadas %}disabled title="Verifica todos los productos primero"{% endif %}>
+          <i class="bi bi-truck me-1"></i> Despachar
+        </button>
+      </form>
+      {% endif %}
+
+      <!-- Dropdown completo para supervisor/admin en otros estados -->
+      {% if user.rol == 'supervisor' or user.is_staff %}
+        {% if pedido.estado != 'despachado' and pedido.estado != 'cancelado' and pedido.estado != 'completado' %}
+        <form method="post" action="{% url 'cambiar_estado' pedido.id %}" class="d-flex gap-2 align-items-center">
+          {% csrf_token %}
+          <select name="estado" class="form-select form-select-sm" style="width:auto">
+            {% for valor, etiqueta in estados %}
+              {% if valor != pedido.estado %}
+              <option value="{{ valor }}">{{ etiqueta }}</option>
+              {% endif %}
+            {% endfor %}
+          </select>
+          <button type="submit" class="btn btn-sm btn-outline-dark">
+            <i class="bi bi-arrow-repeat me-1"></i> Cambiar estado
+          </button>
+        </form>
+        {% elif pedido.estado == 'completado' and user.rol == 'supervisor' or pedido.estado == 'completado' and user.is_staff %}
+        <!-- Opción de cancelar cuando está completado -->
+        <form method="post" action="{% url 'cambiar_estado' pedido.id %}">
+          {% csrf_token %}
+          <input type="hidden" name="estado" value="cancelado" />
+          <button type="submit" class="btn btn-sm btn-outline-danger"
+                  onclick="return confirm('¿Cancelar este pedido?')">
+            <i class="bi bi-x-circle me-1"></i> Cancelar pedido
+          </button>
+        </form>
+        {% endif %}
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+{% if user.rol == 'operador' and not user.is_staff and pedido.estado == 'en_preparacion' %}
+<script>
+(function () {
+  const checks = document.querySelectorAll('.linea-check');
+  const btnCompletar = document.getElementById('btn-completar');
+  const csrfToken = '{{ csrf_token }}';
+
+  function actualizarBoton() {
+    const total = checks.length;
+    const chequeados = document.querySelectorAll('.linea-check:checked').length;
+    if (btnCompletar) {
+      btnCompletar.disabled = (chequeados < total);
+      btnCompletar.title = chequeados < total ? 'Verifica todos los productos primero' : '';
+    }
+  }
+
+  checks.forEach(function (chk) {
+    chk.addEventListener('change', function () {
+      const url = chk.dataset.url;
+      const detalleId = chk.dataset.detalleId;
+      chk.disabled = true;
+
+      fetch(url, {
+        method: 'POST',
+        headers: { 'X-CSRFToken': csrfToken, 'Content-Type': 'application/json' },
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (data.ok) {
+            const badge = document.getElementById('badge-linea-' + detalleId);
+            if (data.nuevo_estado === 'completado') {
+              badge.innerHTML = '<span class="badge bg-success">Completado</span>';
+            } else {
+              badge.innerHTML = '<span class="badge bg-warning text-dark">Pendiente</span>';
+            }
+            actualizarBoton();
+          } else {
+            chk.checked = !chk.checked;
+          }
+        })
+        .catch(function () { chk.checked = !chk.checked; })
+        .finally(function () { chk.disabled = false; });
+    });
+  });
+
+  actualizarBoton();
+})();
+</script>
+{% elif pedido.estado == 'completado' and user.rol == 'supervisor' or pedido.estado == 'completado' and user.is_staff %}
+<script>
+(function () {
+  const checks = document.querySelectorAll('.linea-check');
+  const btnDespachar = document.getElementById('btn-despachar');
+  const csrfToken = '{{ csrf_token }}';
+
+  function actualizarBoton() {
+    const total = checks.length;
+    const chequeados = document.querySelectorAll('.linea-check:checked').length;
+    if (btnDespachar) {
+      btnDespachar.disabled = (chequeados < total);
+      btnDespachar.title = chequeados < total ? 'Verifica todos los productos primero' : '';
+    }
+  }
+
+  checks.forEach(function (chk) {
+    chk.addEventListener('change', function () {
+      const url = chk.dataset.url;
+      const detalleId = chk.dataset.detalleId;
+      chk.disabled = true;
+
+      fetch(url, {
+        method: 'POST',
+        headers: { 'X-CSRFToken': csrfToken, 'Content-Type': 'application/json' },
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (data.ok) {
+            const badge = document.getElementById('badge-linea-' + detalleId);
+            if (data.nuevo_estado === 'completado') {
+              badge.innerHTML = '<span class="badge bg-success">Completado</span>';
+            } else {
+              badge.innerHTML = '<span class="badge bg-warning text-dark">Pendiente</span>';
+            }
+            actualizarBoton();
+          } else {
+            chk.checked = !chk.checked;
+          }
+        })
+        .catch(function () { chk.checked = !chk.checked; })
+        .finally(function () { chk.disabled = false; });
+    });
+  });
+
+  actualizarBoton();
+})();
+</script>
+{% endif %}
+{% endblock %}

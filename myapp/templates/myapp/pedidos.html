@@ -1,0 +1,208 @@
+{% extends 'myapp/base.html' %}
+
+{% block title %}Pedidos — Gestión de Pedidos{% endblock %}
+{% block nav_pedidos %}active{% endblock %}
+{% block page_title %}Pedidos{% endblock %}
+
+{% block content %}
+
+<!-- Tarjetas de resumen -->
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="card border-0 shadow-sm">
+      <div class="card-body d-flex align-items-center gap-3">
+        <div class="bg-primary bg-opacity-10 p-3 rounded">
+          <i class="bi bi-clipboard-check fs-4 text-primary"></i>
+        </div>
+        <div>
+          <div class="text-muted small">Activos</div>
+          <div class="fs-4 fw-bold">{{ total_pedidos }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card border-0 shadow-sm">
+      <div class="card-body d-flex align-items-center gap-3">
+        <div class="bg-warning bg-opacity-10 p-3 rounded">
+          <i class="bi bi-hourglass-split fs-4 text-warning"></i>
+        </div>
+        <div>
+          <div class="text-muted small">Pendientes</div>
+          <div class="fs-4 fw-bold">{{ pedidos_pendientes }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card border-0 shadow-sm">
+      <div class="card-body d-flex align-items-center gap-3">
+        <div class="bg-info bg-opacity-10 p-3 rounded">
+          <i class="bi bi-gear fs-4 text-info"></i>
+        </div>
+        <div>
+          <div class="text-muted small">En Preparación</div>
+          <div class="fs-4 fw-bold">{{ pedidos_en_preparacion }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Filtros + tabla -->
+<div class="card border-0 shadow-sm">
+  <div class="card-header bg-white border-0 pt-3 pb-0">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h6 class="mb-0 fw-bold">Listado de Pedidos</h6>
+      {% if user.rol == 'vendedor' or user.rol == 'admin' or user.is_staff %}
+      <a href="{% url 'crear_pedido' %}" class="btn btn-sm btn-primary">
+        <i class="bi bi-plus-lg"></i> Nuevo Pedido
+      </a>
+      {% endif %}
+    </div>
+    <ul class="nav nav-tabs border-0">
+      <li class="nav-item">
+        <a class="nav-link {% if not estado_filtro %}active{% endif %}" href="{% url 'pedidos' %}">
+          Activos <span class="badge bg-secondary ms-1">{{ total_pedidos }}</span>
+        </a>
+      </li>
+      <li class="nav-item">
+        <a class="nav-link {% if estado_filtro == 'pendiente' %}active{% endif %}" href="?estado=pendiente">
+          Pendiente <span class="badge bg-warning text-dark ms-1">{{ pedidos_pendientes }}</span>
+        </a>
+      </li>
+      <li class="nav-item">
+        <a class="nav-link {% if estado_filtro == 'en_preparacion' %}active{% endif %}" href="?estado=en_preparacion">
+          En Preparación <span class="badge bg-info ms-1">{{ pedidos_en_preparacion }}</span>
+        </a>
+      </li>
+      <li class="nav-item">
+        <a class="nav-link {% if estado_filtro == 'completado' %}active{% endif %}" href="?estado=completado">
+          Completado <span class="badge bg-success ms-1">{{ pedidos_completados }}</span>
+        </a>
+      </li>
+    </ul>
+  </div>
+
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0">
+      <thead class="table-light">
+        <tr>
+          <th class="ps-3">#</th>
+          <th>Cliente</th>
+          <th>Fecha</th>
+          <th>Fecha Entrega</th>
+          <th>Prioridad</th>
+          <th>Tipo</th>
+          <th>Unidades</th>
+          <th>Estado</th>
+          <th>Detalle</th>
+          <th>Acción</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in pedidos_list %}
+        {% with pedido=item.pedido %}
+        <tr>
+          <td class="ps-3 fw-semibold">#{{ pedido.id }}</td>
+          <td>
+            <div class="fw-semibold">{{ pedido.nombre_cliente|default:"—" }}</div>
+            <div class="text-muted small">{{ pedido.usuario.get_full_name|default:pedido.usuario.username|default:"—" }}</div>
+          </td>
+          <td class="text-muted small">{{ pedido.fecha_pedido|date:"d/m/Y H:i" }}</td>
+          <td class="text-muted small">
+            {% if pedido.fecha_entrega %}
+              {{ pedido.fecha_entrega|date:"d/m/Y" }}
+            {% else %}—{% endif %}
+          </td>
+          <td>
+            {% if pedido.prioridad == 'urgente' %}
+              <span class="badge bg-danger">Urgente</span>
+            {% elif pedido.prioridad == 'alta' %}
+              <span class="badge bg-warning text-dark">Alta</span>
+            {% elif pedido.prioridad == 'media' %}
+              <span class="badge bg-info">Media</span>
+            {% else %}
+              <span class="badge bg-secondary">Baja</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if pedido.tipo_entrega == 'entrega' %}
+              <span class="badge bg-primary"><i class="bi bi-truck"></i> En puerta</span>
+            {% else %}
+              <span class="badge bg-secondary"><i class="bi bi-shop"></i> Retiro</span>
+            {% endif %}
+          </td>
+          <td class="text-center">{{ item.total_unidades }}</td>
+          <td>
+            {% if pedido.estado == 'pendiente' %}
+              <span class="badge bg-warning text-dark">Pendiente</span>
+            {% elif pedido.estado == 'en_preparacion' %}
+              <span class="badge bg-info">En Preparación</span>
+            {% elif pedido.estado == 'completado' %}
+              <span class="badge bg-success">Completado</span>
+            {% elif pedido.estado == 'despachado' %}
+              <span class="badge bg-dark">Despachado</span>
+            {% elif pedido.estado == 'cancelado' %}
+              <span class="badge bg-danger">Cancelado</span>
+            {% endif %}
+          </td>
+          <td>
+            <a href="{% url 'detalle_pedido' pedido.id %}" class="btn btn-sm btn-outline-info" title="Ver detalle">
+              <i class="bi bi-eye"></i>
+            </a>
+          </td>
+          <td>
+            {% if pedido.estado != 'despachado' and pedido.estado != 'cancelado' %}
+              {% if user.rol == 'supervisor' or user.is_staff %}
+              <form method="post" action="{% url 'cambiar_estado' pedido.id %}" class="d-flex gap-2 align-items-center">
+                {% csrf_token %}
+                <select name="estado" class="form-select form-select-sm" style="width:auto">
+                  {% for valor, etiqueta in estados %}
+                    {% if valor != pedido.estado %}
+                    <option value="{{ valor }}">{{ etiqueta }}</option>
+                    {% endif %}
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-sm btn-outline-secondary" title="Cambiar estado">
+                  <i class="bi bi-arrow-repeat"></i>
+                </button>
+              </form>
+              {% elif user.rol == 'operador' %}
+                {% if pedido.estado == 'pendiente' %}
+                <form method="post" action="{% url 'cambiar_estado' pedido.id %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="estado" value="en_preparacion" />
+                  <button type="submit" class="btn btn-sm btn-info" title="Iniciar preparación">
+                    <i class="bi bi-play-fill"></i> Iniciar
+                  </button>
+                </form>
+                {% elif pedido.estado == 'en_preparacion' %}
+                <a href="{% url 'detalle_pedido' pedido.id %}" class="btn btn-sm btn-outline-success" title="Verificar productos">
+                  <i class="bi bi-list-check"></i> Verificar
+                </a>
+                {% else %}
+                <span class="text-muted small">—</span>
+                {% endif %}
+              {% else %}
+              <span class="text-muted small">—</span>
+              {% endif %}
+            {% else %}
+              <span class="text-muted small">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endwith %}
+        {% empty %}
+        <tr>
+          <td colspan="10" class="text-center text-muted py-4">
+            No hay pedidos {% if estado_filtro %}con estado "{{ estado_filtro }}"{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}

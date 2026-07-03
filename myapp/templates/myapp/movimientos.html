@@ -1,0 +1,53 @@
+{% extends 'myapp/base.html' %}
+
+{% block title %}Movimientos de Stock — Gestión de Pedidos{% endblock %}
+{% block nav_movimientos %}active{% endblock %}
+{% block page_title %}Movimientos de Stock{% endblock %}
+
+{% block content %}
+<div class="card border-0 shadow-sm">
+  <div class="card-header bg-white border-0 pt-3">
+    <h6 class="mb-0 fw-bold"><i class="bi bi-arrow-left-right me-2"></i>Últimos 100 movimientos</h6>
+  </div>
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0">
+      <thead class="table-light">
+        <tr>
+          <th class="ps-3">Fecha</th>
+          <th>Producto</th>
+          <th class="text-center">Tipo</th>
+          <th class="text-center">Cantidad</th>
+          <th>Responsable</th>
+          <th>Observación</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for mov in movimientos %}
+        <tr>
+          <td class="ps-3 text-muted small">{{ mov.fecha_movimiento|date:"d/m/Y H:i" }}</td>
+          <td class="fw-semibold">{{ mov.producto.nombre }}</td>
+          <td class="text-center">
+            {% if mov.tipo == 'entrada' %}
+              <span class="badge bg-success">Entrada</span>
+            {% elif mov.tipo == 'salida' %}
+              <span class="badge bg-danger">Salida</span>
+            {% else %}
+              <span class="badge bg-warning text-dark">Ajuste</span>
+            {% endif %}
+          </td>
+          <td class="text-center fw-bold">{{ mov.cantidad }}</td>
+          <td class="text-muted small">{{ mov.usuario.get_full_name|default:mov.usuario.username|default:"—" }}</td>
+          <td class="text-muted small">{{ mov.observacion|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="6" class="text-center text-muted py-4">
+            No hay movimientos de stock registrados.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,149 @@
+{% extends 'myapp/base.html' %}
+
+{% block title %}Nuevo Pedido — Gestión de Pedidos{% endblock %}
+{% block nav_crear_pedido %}active{% endblock %}
+{% block page_title %}Nuevo Pedido{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-10">
+    <form method="post" id="form-pedido">
+      {% csrf_token %}
+
+      <!-- Datos del pedido -->
+      <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white border-0 pt-3">
+          <h6 class="mb-0 fw-bold"><i class="bi bi-clipboard-plus me-2"></i>Datos del Pedido</h6>
+        </div>
+        <div class="card-body">
+          <div class="row g-3">
+            <div class="col-12">
+              <label class="form-label small fw-semibold">Nombre del Cliente</label>
+              {{ form.nombre_cliente }}
+              {% if form.nombre_cliente.errors %}<div class="text-danger small mt-1">{{ form.nombre_cliente.errors.0 }}</div>{% endif %}
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Prioridad</label>
+              {{ form.prioridad }}
+              {% if form.prioridad.errors %}<div class="text-danger small mt-1">{{ form.prioridad.errors.0 }}</div>{% endif %}
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Tipo de Entrega</label>
+              {{ form.tipo_entrega }}
+              {% if form.tipo_entrega.errors %}<div class="text-danger small mt-1">{{ form.tipo_entrega.errors.0 }}</div>{% endif %}
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Fecha de Entrega <span class="text-muted">(opcional)</span></label>
+              {{ form.fecha_entrega }}
+              {% if form.fecha_entrega.errors %}<div class="text-danger small mt-1">{{ form.fecha_entrega.errors.0 }}</div>{% endif %}
+            </div>
+            <div class="col-12">
+              <label class="form-label small fw-semibold">Observaciones <span class="text-muted">(opcional)</span></label>
+              {{ form.observaciones }}
+              {% if form.observaciones.errors %}<div class="text-danger small mt-1">{{ form.observaciones.errors.0 }}</div>{% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Productos del pedido -->
+      <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white border-0 pt-3 d-flex justify-content-between align-items-center">
+          <h6 class="mb-0 fw-bold"><i class="bi bi-box me-2"></i>Productos</h6>
+          <button type="button" class="btn btn-sm btn-outline-primary" id="btn-agregar-linea">
+            <i class="bi bi-plus-lg"></i> Agregar producto
+          </button>
+        </div>
+        <div class="card-body p-0">
+          {{ formset.management_form }}
+          <table class="table table-hover mb-0" id="tabla-detalles">
+            <thead class="table-light">
+              <tr>
+                <th class="ps-3" style="width:60%">Producto</th>
+                <th style="width:25%">Cantidad</th>
+                <th style="width:15%" class="text-center">Quitar</th>
+              </tr>
+            </thead>
+            <tbody id="formset-tbody">
+              {% for detalle_form in formset %}
+              <tr class="linea-detalle">
+                <td class="ps-3">
+                  {{ detalle_form.producto }}
+                  {% for e in detalle_form.producto.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+                </td>
+                <td>
+                  {{ detalle_form.cantidad_solicitada }}
+                  {% for e in detalle_form.cantidad_solicitada.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+                </td>
+                <td class="text-center">
+                  <button type="button" class="btn btn-sm btn-outline-danger btn-quitar" {% if forloop.first %}disabled{% endif %}>
+                    <i class="bi bi-trash"></i>
+                  </button>
+                </td>
+                {% for hidden in detalle_form.hidden_fields %}{{ hidden }}{% endfor %}
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="d-flex justify-content-end gap-2">
+        <a href="{% url 'pedidos' %}" class="btn btn-outline-secondary">Cancelar</a>
+        <button type="submit" class="btn btn-primary">
+          <i class="bi bi-check-lg me-1"></i> Crear Pedido
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  (function () {
+    const tbody = document.getElementById('formset-tbody');
+    const totalForms = document.getElementById('id_form-TOTAL_FORMS');
+
+    document.getElementById('btn-agregar-linea').addEventListener('click', function () {
+      const rows = tbody.querySelectorAll('tr.linea-detalle');
+      const idx = rows.length;
+      const lastRow = rows[rows.length - 1];
+      const newRow = lastRow.cloneNode(true);
+
+      newRow.querySelectorAll('[name], [id]').forEach(function (el) {
+        ['name', 'id', 'for'].forEach(function (attr) {
+          if (el.getAttribute(attr)) {
+            el.setAttribute(attr, el.getAttribute(attr).replace(/form-\d+-/, 'form-' + idx + '-'));
+          }
+        });
+        if (el.tagName === 'SELECT' || el.tagName === 'INPUT') {
+          el.value = el.tagName === 'INPUT' && el.type === 'number' ? 1 : '';
+        }
+      });
+
+      // Habilitar botón quitar en la nueva fila
+      const btnQuitar = newRow.querySelector('.btn-quitar');
+      if (btnQuitar) btnQuitar.disabled = false;
+
+      tbody.appendChild(newRow);
+      totalForms.value = idx + 1;
+      attachQuitarListeners();
+    });
+
+    function attachQuitarListeners() {
+      tbody.querySelectorAll('.btn-quitar').forEach(function (btn) {
+        btn.onclick = function () {
+          const rows = tbody.querySelectorAll('tr.linea-detalle');
+          if (rows.length > 1) {
+            btn.closest('tr').remove();
+            totalForms.value = tbody.querySelectorAll('tr.linea-detalle').length;
+          }
+        };
+      });
+    }
+
+    attachQuitarListeners();
+  })();
+</script>
+{% endblock %}
