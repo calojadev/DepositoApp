@@ -265,6 +265,7 @@ docker-compose exec web python manage.py test myapp.tests
 ## 📈 Mejoras Futuras
 
 - [ ] API REST con Django REST Framework (para móvil)
+- [ ] Mejoras de diseño front-end
 - [ ] Dashboard de analytics (ventas, movimientos, KPIs)
 - [ ] Notificaciones por email/SMS
 - [ ] App móvil nativa (React Native)
