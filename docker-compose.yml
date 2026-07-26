@@ -1,14 +1,15 @@
 services:
   db:
-    image: mysql:8.0
+    image: postgres:16
     restart: always
     environment:
-      MYSQL_DATABASE: gestion_pedidos
-      MYSQL_ROOT_PASSWORD: root1234
+      POSTGRES_DB: gestion_pedidos
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: root1234
     ports:
-      - "3307:3306"
+      - "5433:5432"
     volumes:
-      - mysql_data:/var/lib/mysql
+      - postgres_data:/var/lib/postgresql/data
 
 volumes:
-  mysql_data:
+  postgres_data:
