@@ -1,6 +1,6 @@
 # 📦 DepositoApp — Sistema de Gestión de Pedidos y Stock
 
-> Sistema integral de gestión de almacén con autenticación basada en roles, escaneo de códigos QR y control de inventario en tiempo real. Desarrollado con **Django + PostgreSQL** y listo para producción.
+> Sistema integral de gestión de almacén con autenticación basada en roles, escaneo de códigos QR y control de inventario en tiempo real. Desarrollado con **Django + PostgreSQL** y listo para producción. Este proyecto está basado en mi experiencia previa trabajando como auxiliar de logistica para una empresa importadora y distribuidora de aceites para motor y derivados de petroleo.
 
 ## ⚡ Características Principales
 
