@@ -1,5 +1,7 @@
 from django.urls import reverse
 
+from myapp.models import Pedido
+
 from .base import RolesTestCase
 
 
@@ -91,22 +93,6 @@ class CambiarEstadoSupervisorTests(RolesTestCase):
         self.assertEqual(pedido.estado, 'en_preparacion')
 
 
-class CambiarEstadoVendedorTests(RolesTestCase):
-    def setUp(self):
-        super().setUp()
-        self.producto, self.stock = self.crear_producto(stock=20)
-
-    def test_vendedor_no_puede_acceder_a_cambiar_estado(self):
-        pedido = self.crear_pedido(
-            usuario=self.vendedor, estado='pendiente', detalles=[(self.producto, 5, 'pendiente')],
-        )
-        self.client.force_login(self.vendedor)
-        resp = self.client.post(reverse('cambiar_estado', args=[pedido.pk]), {'estado': 'en_preparacion'})
-        pedido.refresh_from_db()
-        self.assertEqual(pedido.estado, 'pendiente')
-        self.assertRedirects(resp, reverse('dashboard'))
-
-
 class CambiarEstadoPedidoInmodificableTests(RolesTestCase):
     def setUp(self):
         super().setUp()
@@ -192,64 +178,72 @@ class ToggleLineaCompletadoTests(RolesTestCase):
         self.assertEqual(detalle.estado_linea, 'pendiente')
         self.assertTrue(resp.json()['ok'])
 
-    def test_vendedor_no_puede_acceder_a_toggle(self):
-        pedido = self.crear_pedido(estado='en_preparacion', detalles=[(self.producto, 5, 'pendiente')])
-        detalle = pedido.detalles.first()
-        resp = self._toggle(self.vendedor, pedido, detalle)
-        self.assertRedirects(resp, reverse('dashboard'))
-        detalle.refresh_from_db()
-        self.assertEqual(detalle.estado_linea, 'pendiente')
 
-
-class VendedorPermisosPedidosAjenosTests(RolesTestCase):
+class CrearPedidoTests(RolesTestCase):
     def setUp(self):
         super().setUp()
         self.producto, self.stock = self.crear_producto(stock=20)
 
-    def test_vendedor_puede_ver_su_propio_pedido(self):
-        pedido = self.crear_pedido(
-            usuario=self.vendedor, estado='pendiente', detalles=[(self.producto, 5, 'pendiente')],
-        )
-        self.client.force_login(self.vendedor)
-        resp = self.client.get(reverse('detalle_pedido', args=[pedido.pk]))
-        self.assertEqual(resp.status_code, 200)
+    def _datos(self, *lineas):
+        """POST del formulario de alta; lineas: tuplas (producto, cantidad)."""
+        datos = {
+            'nombre_cliente': 'Cliente Nuevo',
+            'prioridad': 'media',
+            'tipo_entrega': 'retiro',
+            'form-TOTAL_FORMS': str(len(lineas)),
+            'form-INITIAL_FORMS': '0',
+            'form-MIN_NUM_FORMS': '1',
+            'form-MAX_NUM_FORMS': '1000',
+        }
+        for i, (producto, cantidad) in enumerate(lineas):
+            datos[f'form-{i}-producto'] = producto.pk
+            datos[f'form-{i}-cantidad_solicitada'] = cantidad
+        return datos
 
-    def test_vendedor_no_puede_ver_pedido_ajeno(self):
-        pedido = self.crear_pedido(
-            usuario=self.otro_vendedor, estado='pendiente', detalles=[(self.producto, 5, 'pendiente')],
-        )
-        self.client.force_login(self.vendedor)
-        resp = self.client.get(reverse('detalle_pedido', args=[pedido.pk]))
-        self.assertRedirects(resp, reverse('pedidos'))
-
-    def test_vendedor_puede_editar_su_propio_pedido(self):
-        pedido = self.crear_pedido(
-            usuario=self.vendedor, estado='pendiente', detalles=[(self.producto, 5, 'pendiente')],
-        )
-        self.client.force_login(self.vendedor)
-        resp = self.client.get(reverse('editar_pedido', args=[pedido.pk]))
-        self.assertEqual(resp.status_code, 200)
-
-    def test_vendedor_no_puede_editar_pedido_ajeno(self):
-        pedido = self.crear_pedido(
-            usuario=self.otro_vendedor, estado='pendiente', detalles=[(self.producto, 5, 'pendiente')],
-        )
-        self.client.force_login(self.vendedor)
-        resp = self.client.get(reverse('editar_pedido', args=[pedido.pk]))
-        self.assertRedirects(resp, reverse('pedidos'))
-
-    def test_vendedor_no_puede_editar_su_propio_pedido_despachado(self):
-        pedido = self.crear_pedido(
-            usuario=self.vendedor, estado='despachado', detalles=[(self.producto, 5, 'despachado')],
-        )
-        self.client.force_login(self.vendedor)
-        resp = self.client.get(reverse('editar_pedido', args=[pedido.pk]))
-        self.assertRedirects(resp, reverse('detalle_pedido', args=[pedido.pk]))
-
-    def test_supervisor_puede_ver_pedido_de_cualquier_vendedor(self):
-        pedido = self.crear_pedido(
-            usuario=self.vendedor, estado='pendiente', detalles=[(self.producto, 5, 'pendiente')],
-        )
+    def test_supervisor_crea_pedido_con_varias_lineas(self):
+        producto2, _ = self.crear_producto(nombre='Producto 2')
         self.client.force_login(self.supervisor)
-        resp = self.client.get(reverse('detalle_pedido', args=[pedido.pk]))
-        self.assertEqual(resp.status_code, 200)
+        resp = self.client.post(reverse('crear_pedido'), self._datos((self.producto, 5), (producto2, 2)))
+        self.assertRedirects(resp, reverse('pedidos'))
+        pedido = Pedido.objects.get()
+        self.assertEqual(pedido.usuario, self.supervisor)
+        self.assertEqual(pedido.estado, 'pendiente')
+        self.assertEqual(
+            list(pedido.detalles.order_by('pk').values_list('producto', 'cantidad_solicitada')),
+            [(self.producto.pk, 5), (producto2.pk, 2)],
+        )
+
+    def test_formulario_de_alta_muestra_una_sola_fila(self):
+        self.client.force_login(self.supervisor)
+        resp = self.client.get(reverse('crear_pedido'))
+        self.assertEqual(len(resp.context['formset'].forms), 1)
+
+    def test_formulario_de_edicion_no_agrega_filas_vacias(self):
+        pedido = self.crear_pedido(detalles=[(self.producto, 5, 'pendiente')])
+        self.client.force_login(self.supervisor)
+        resp = self.client.get(reverse('editar_pedido', args=[pedido.pk]))
+        self.assertEqual(len(resp.context['formset'].forms), 1)
+
+    def test_operador_no_puede_crear_pedido(self):
+        self.client.force_login(self.operador)
+        resp = self.client.post(reverse('crear_pedido'), self._datos((self.producto, 5)))
+        self.assertRedirects(resp, reverse('dashboard'))
+        self.assertFalse(Pedido.objects.exists())
+
+    def test_operador_no_puede_editar_pedido(self):
+        pedido = self.crear_pedido(detalles=[(self.producto, 5, 'pendiente')])
+        self.client.force_login(self.operador)
+        resp = self.client.get(reverse('editar_pedido', args=[pedido.pk]))
+        self.assertRedirects(resp, reverse('dashboard'))
+
+    def test_operador_ve_e_inicia_pedido_creado_por_supervisor(self):
+        self.client.force_login(self.supervisor)
+        self.client.post(reverse('crear_pedido'), self._datos((self.producto, 5)))
+        pedido = Pedido.objects.get()
+
+        self.client.force_login(self.operador)
+        resp = self.client.get(reverse('pedidos'))
+        self.assertContains(resp, 'Cliente Nuevo')
+        self.client.post(reverse('cambiar_estado', args=[pedido.pk]), {'estado': 'en_preparacion'})
+        pedido.refresh_from_db()
+        self.assertEqual(pedido.estado, 'en_preparacion')

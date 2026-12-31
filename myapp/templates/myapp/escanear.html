@@ -1,0 +1,74 @@
+{% extends 'myapp/base.html' %}
+
+{% block title %}Escanear producto — Gestión de Pedidos{% endblock %}
+{% block nav_escanear %}active{% endblock %}
+{% block page_title %}Escanear producto{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-6">
+
+    {% include 'myapp/_escaner.html' %}
+    <form method="get" id="form-buscar"><input type="hidden" name="codigo" id="codigo-buscado"></form>
+
+    {% if producto %}
+    <div class="card border-0 shadow-sm border-start border-success border-4">
+      <div class="card-body">
+        <h6 class="fw-bold mb-1">
+          {{ producto.nombre }}
+          {% if not producto.activo %}<span class="badge bg-secondary ms-1">Inactivo</span>{% endif %}
+        </h6>
+        <div class="text-muted small mb-3">
+          {{ producto.sku|default:"Sin SKU" }}{% if producto.categoria %} · {{ producto.categoria }}{% endif %}
+        </div>
+        {% if producto.descripcion %}<p class="text-muted small">{{ producto.descripcion }}</p>{% endif %}
+        <div class="row g-3 mb-3 text-center">
+          <div class="col-4">
+            <div class="bg-light rounded p-3">
+              <div class="text-muted small">Stock</div>
+              <div class="fw-bold fs-4">{{ producto.stock_inventario.cantidad_disponible|default:0 }}</div>
+              <div class="small text-muted">{{ producto.unidad_medida }}</div>
+            </div>
+          </div>
+          <div class="col-4">
+            <div class="bg-light rounded p-3">
+              <div class="text-muted small">Stock mínimo</div>
+              <div class="fw-bold fs-4">{{ producto.stock_minimo }}</div>
+            </div>
+          </div>
+          <div class="col-4">
+            <div class="bg-light rounded p-3">
+              <div class="text-muted small">Ubicación</div>
+              <div class="fw-bold">{{ producto.stock_inventario.ubicacion|default:"—" }}</div>
+            </div>
+          </div>
+        </div>
+        <div class="d-flex justify-content-between align-items-center border-top pt-3">
+          <code>{{ producto.codigo_barras }}</code>
+          <a href="{% url 'etiqueta' producto.pk %}" class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-printer me-1"></i> Etiqueta
+          </a>
+        </div>
+      </div>
+    </div>
+    {% elif codigo %}
+    <div class="alert alert-warning">
+      No hay ningún producto con el código <code>{{ codigo }}</code>.
+      <a href="{% url 'nuevo_producto' %}?codigo_barras={{ codigo|urlencode }}" class="alert-link ms-1">
+        Registrar producto con este código
+      </a>
+    </div>
+    {% endif %}
+
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  document.addEventListener('codigo-escaneado', function (e) {
+    document.getElementById('codigo-buscado').value = e.detail;
+    document.getElementById('form-buscar').submit();
+  });
+</script>
+{% endblock %}

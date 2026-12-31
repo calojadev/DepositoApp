@@ -67,7 +67,7 @@
               </a>
             </li>
 
-            {% if user.rol == 'vendedor' or user.is_staff %}
+            {% if user.rol == 'supervisor' or user.rol == 'admin' or user.is_staff %}
             <li class="nav-item">
               <a class="nav-link {% block nav_crear_pedido %}{% endblock %}" href="{% url 'crear_pedido' %}">
                 <i class="bi bi-plus-circle"></i> Nuevo Pedido
@@ -88,8 +88,8 @@
               </a>
             </li>
             <li class="nav-item">
-              <a class="nav-link {% block nav_qr %}{% endblock %}" href="{% url 'escanear_qr' %}">
-                <i class="bi bi-qr-code-scan"></i> Escanear QR
+              <a class="nav-link {% block nav_escanear %}{% endblock %}" href="{% url 'escanear_codigo' %}">
+                <i class="bi bi-upc-scan"></i> Escanear
               </a>
             </li>
             <li class="nav-item">

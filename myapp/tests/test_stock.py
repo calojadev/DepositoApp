@@ -100,3 +100,27 @@ class DescuentoStockAlDespacharTests(RolesTestCase):
         stock.refresh_from_db()
         self.assertEqual(stock.cantidad_disponible, 20)
         self.assertFalse(MovimientoStock.objects.filter(producto=producto).exists())
+
+
+class SalidaManualTests(RolesTestCase):
+    def _salida(self, producto, *cantidades):
+        self.client.force_login(self.supervisor)
+        datos = {'form-TOTAL_FORMS': len(cantidades), 'form-INITIAL_FORMS': 0}
+        for i, cantidad in enumerate(cantidades):
+            datos[f'form-{i}-producto'] = producto.pk
+            datos[f'form-{i}-cantidad'] = cantidad
+        return self.client.post(reverse('salida_manual'), datos)
+
+    def test_mismo_producto_en_dos_lineas_descuenta_el_total(self):
+        producto, stock = self.crear_producto(stock=20)
+        self._salida(producto, 5, 3)
+        stock.refresh_from_db()
+        self.assertEqual(stock.cantidad_disponible, 12)
+        self.assertEqual(MovimientoStock.objects.count(), 2)
+
+    def test_rechaza_si_el_total_de_las_lineas_supera_el_stock(self):
+        producto, stock = self.crear_producto(stock=8)
+        self._salida(producto, 5, 5)
+        stock.refresh_from_db()
+        self.assertEqual(stock.cantidad_disponible, 8)
+        self.assertFalse(MovimientoStock.objects.exists())

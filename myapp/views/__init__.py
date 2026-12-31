@@ -1,3 +1,4 @@
+from .codigos import escanear_codigo
 from .pedidos import (
     cambiar_estado,
     crear_pedido,
@@ -10,9 +11,10 @@ from .pedidos import (
 from .productos import (
     editar_producto,
     eliminar_producto,
+    etiqueta,
+    etiqueta_pdf,
     nuevo_producto,
     productos,
     toggle_activo_producto,
 )
-from .qr import escanear_qr, qr_image
 from .stock import entrada_stock, movimientos, salida_manual

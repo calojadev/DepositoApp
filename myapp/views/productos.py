@@ -1,11 +1,14 @@
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import F
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 
+from .. import etiquetas
 from ..decorators import rol_required
 from ..forms import ProductoForm
-from ..models import Auditoria, CodigoQR, MovimientoStock, Producto, StockInventario
+from ..models import Auditoria, MovimientoStock, Producto, StockInventario
 
 PEDIDOS_POR_PAGINA = 20
 
@@ -51,20 +54,18 @@ def nuevo_producto(request):
                     cantidad=stock_inicial,
                     observacion='Stock inicial al crear el producto',
                 )
-            qr_obj = CodigoQR.objects.create(
-                producto=producto,
-                codigo=producto.sku,
-                creado_por=request.user,
-            )
+            messages.success(request, f'Producto "{producto.nombre}" creado exitosamente.')
+            if form.cleaned_data.get('codigo_barras'):
+                return redirect('productos')
+            # Código generado por el sistema: hay que imprimir su etiqueta.
             Auditoria.objects.create(
                 usuario=request.user,
-                accion='CREACION_QR',
-                descripcion=f'QR generado para "{producto.nombre}" (código: {qr_obj.codigo})',
+                accion='CODIGO_BARRAS',
+                descripcion=f'Código de barras generado para "{producto.nombre}": {producto.codigo_barras}',
             )
-            messages.success(request, f'Producto "{producto.nombre}" creado exitosamente.')
-            return redirect('productos')
+            return redirect('etiqueta', pk=producto.pk)
     else:
-        form = ProductoForm()
+        form = ProductoForm(initial={'codigo_barras': request.GET.get('codigo_barras', '')})
     return render(request, 'myapp/producto_form.html', {'form': form, 'editar': False})
 
 
@@ -120,3 +121,37 @@ def toggle_activo_producto(request, pk):
     estado = 'activado' if producto.activo else 'desactivado'
     messages.success(request, f'Producto "{producto.nombre}" {estado} correctamente.')
     return redirect('productos')
+
+
+def _opciones_etiqueta(request):
+    """Formato y copias pedidos; en A4 se llena la hoja si no se indica otra cosa."""
+    formato = 'a4' if request.GET.get('formato') == 'a4' else 'termica'
+    por_defecto = etiquetas.POR_HOJA_A4 if formato == 'a4' else 1
+    try:
+        copias = min(max(int(request.GET.get('copias') or por_defecto), 1), 200)
+    except ValueError:
+        copias = por_defecto
+    return formato, copias
+
+
+@rol_required('supervisor', 'admin')
+def etiqueta(request, pk):
+    producto = get_object_or_404(Producto, pk=pk)
+    formato, copias = _opciones_etiqueta(request)
+    return render(request, 'myapp/etiqueta.html', {
+        'producto': producto,
+        'formato': formato,
+        'copias': copias,
+        'codigo_largo': etiquetas.codigo_demasiado_largo(producto.codigo_barras, formato),
+    })
+
+
+@rol_required('supervisor', 'admin')
+@xframe_options_sameorigin  # se muestra incrustado en la página de etiqueta
+def etiqueta_pdf(request, pk):
+    producto = get_object_or_404(Producto, pk=pk)
+    respuesta = HttpResponse(
+        etiquetas.generar_pdf(producto, *_opciones_etiqueta(request)), content_type='application/pdf'
+    )
+    respuesta['Content-Disposition'] = f'inline; filename="etiquetas-{producto.pk}.pdf"'
+    return respuesta

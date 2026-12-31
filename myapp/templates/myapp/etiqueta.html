@@ -1,0 +1,41 @@
+{% extends 'myapp/base.html' %}
+
+{% block title %}Etiquetas — {{ producto.nombre }}{% endblock %}
+{% block nav_productos %}active{% endblock %}
+{% block page_title %}Etiquetas: {{ producto.nombre }}{% endblock %}
+
+{% block content %}
+<form method="get" class="card border-0 shadow-sm mb-3">
+  <div class="card-body d-flex flex-wrap gap-3 align-items-end">
+    <div>
+      <label for="formato" class="form-label small fw-semibold">Formato</label>
+      {# Al cambiar de formato se vuelve a la cantidad por defecto de ese formato. #}
+      <select name="formato" id="formato" class="form-select"
+              onchange="this.form.copias.value = ''; this.form.submit()">
+        <option value="termica" {% if formato == 'termica' %}selected{% endif %}>Térmica 50×25 mm</option>
+        <option value="a4" {% if formato == 'a4' %}selected{% endif %}>Hoja A4 (24 por hoja)</option>
+      </select>
+    </div>
+    <div>
+      <label for="copias" class="form-label small fw-semibold">Copias</label>
+      <input type="number" name="copias" id="copias" min="1" max="200" value="{{ copias }}"
+             class="form-control" style="width:100px">
+    </div>
+    <button type="submit" class="btn btn-primary">Generar PDF</button>
+    <a href="{% url 'etiqueta_pdf' producto.pk %}?formato={{ formato }}&copias={{ copias }}"
+       target="_blank" class="btn btn-outline-secondary">
+      <i class="bi bi-file-earmark-pdf me-1"></i> Abrir PDF
+    </a>
+    <a href="{% url 'productos' %}" class="btn btn-link">Volver a productos</a>
+  </div>
+</form>
+{% if codigo_largo %}
+<div class="alert alert-warning">
+  El código <code>{{ producto.codigo_barras }}</code> es muy largo para este formato y el lector puede no leerlo.
+  {% if formato == 'termica' %}Usa la hoja A4 o un código más corto.{% else %}Usa un código más corto.{% endif %}
+</div>
+{% endif %}
+<p class="text-muted small">Al imprimir, usa escala 100 % (sin «ajustar a la página»).</p>
+<iframe src="{% url 'etiqueta_pdf' producto.pk %}?formato={{ formato }}&copias={{ copias }}"
+        title="Etiquetas en PDF" class="w-100 border rounded" style="height:70vh"></iframe>
+{% endblock %}

@@ -51,15 +51,28 @@ class ProductoForm(forms.ModelForm):
 
     class Meta:
         model = Producto
-        fields = ['nombre', 'sku', 'descripcion', 'categoria', 'unidad_medida', 'stock_minimo']
+        fields = ['nombre', 'sku', 'codigo_barras', 'descripcion', 'categoria', 'unidad_medida', 'stock_minimo']
         widgets = {
             'nombre': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Nombre del producto'}),
             'sku': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Se generará automáticamente si se deja vacío'}),
+            'codigo_barras': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Escanea el del producto o déjalo vacío para generarlo',
+                'autocomplete': 'off',
+            }),
             'descripcion': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
             'categoria': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ej: Electrónica, Alimentos'}),
             'unidad_medida': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ej: unidad, kg, litro'}),
             'stock_minimo': forms.NumberInput(attrs={'class': 'form-control', 'min': 0}),
         }
+
+    def clean_codigo_barras(self):
+        codigo = self.cleaned_data.get('codigo_barras')
+        if codigo:
+            otro = Producto.buscar_por_codigo(codigo)
+            if otro and otro.pk != self.instance.pk:
+                raise forms.ValidationError(f'Ese código ya pertenece a "{otro.nombre}".')
+        return codigo
 
 
 class MovimientoLineaForm(forms.Form):

@@ -131,13 +131,28 @@
       attachQuitarListeners();
     });
 
+    // Django espera índices consecutivos: sin esto se pierden líneas al guardar
+    function renumerarFilas() {
+      const rows = tbody.querySelectorAll('tr.linea-detalle');
+      rows.forEach(function (row, idx) {
+        row.querySelectorAll('[name], [id]').forEach(function (el) {
+          ['name', 'id', 'for'].forEach(function (attr) {
+            if (el.getAttribute(attr)) {
+              el.setAttribute(attr, el.getAttribute(attr).replace(/form-\d+-/, 'form-' + idx + '-'));
+            }
+          });
+        });
+      });
+      totalForms.value = rows.length;
+    }
+
     function attachQuitarListeners() {
       tbody.querySelectorAll('.btn-quitar').forEach(function (btn) {
         btn.onclick = function () {
           const rows = tbody.querySelectorAll('tr.linea-detalle');
           if (rows.length > 1) {
             btn.closest('tr').remove();
-            totalForms.value = tbody.querySelectorAll('tr.linea-detalle').length;
+            renumerarFilas();
           }
         };
       });

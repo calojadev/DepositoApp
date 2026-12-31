@@ -1,0 +1,82 @@
+{% comment %}
+  Campo para lector USB/Bluetooth (envía Enter) con la cámara como respaldo.
+  Cada lectura emite en document el evento "codigo-escaneado"; para responder: avisoEscaner(texto, tipo).
+{% endcomment %}
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-body">
+    <label for="escaner-codigo" class="form-label text-muted small fw-semibold">ESCANEAR CÓDIGO DE BARRAS</label>
+    <div class="input-group">
+      <span class="input-group-text bg-light"><i class="bi bi-upc-scan"></i></span>
+      <input type="text" class="form-control" id="escaner-codigo" autocomplete="off" autofocus
+             placeholder="Escanea o escribe el código y pulsa Enter">
+      <button type="button" class="btn btn-outline-secondary" id="escaner-camara">
+        <i class="bi bi-camera-video me-1"></i><span>Cámara</span>
+      </button>
+    </div>
+    <div id="escaner-lector" class="mt-3 mx-auto" style="display:none;max-width:420px;"></div>
+    <div id="escaner-aviso" class="small mt-2" role="status"></div>
+  </div>
+</div>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+  (function () {
+    const input = document.getElementById('escaner-codigo');
+    const boton = document.getElementById('escaner-camara');
+    const lector = document.getElementById('escaner-lector');
+    let camara = null;
+    let ultimo = { codigo: '', momento: 0 };
+
+    function emitir(codigo) {
+      codigo = codigo.trim();
+      if (codigo) document.dispatchEvent(new CustomEvent('codigo-escaneado', { detail: codigo }));
+    }
+
+    window.avisoEscaner = function (texto, tipo) {
+      const aviso = document.getElementById('escaner-aviso');
+      aviso.className = 'small mt-2 text-' + (tipo || 'muted');
+      aviso.textContent = texto;
+    };
+
+    input.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const codigo = input.value;
+      input.value = '';
+      emitir(codigo);
+    });
+
+    function apagar() {
+      if (camara) camara.stop().catch(function () {});
+      camara = null;
+      lector.style.display = 'none';
+      boton.querySelector('span').textContent = 'Cámara';
+    }
+
+    boton.addEventListener('click', function () {
+      if (camara) return apagar();
+      lector.style.display = 'block';
+      boton.querySelector('span').textContent = 'Detener';
+      const F = Html5QrcodeSupportedFormats;
+      camara = new Html5Qrcode('escaner-lector', {
+        formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.ITF],
+      });
+      camara.start(
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: { width: 300, height: 150 } },
+        function (codigo) {
+          // La cámara lee varias veces por segundo: ignorar repeticiones seguidas.
+          const ahora = Date.now();
+          if (codigo === ultimo.codigo && ahora - ultimo.momento < 2500) {
+            ultimo.momento = ahora;
+            return;
+          }
+          ultimo = { codigo: codigo, momento: ahora };
+          emitir(codigo);
+        }
+      ).catch(function (err) {
+        apagar();
+        avisoEscaner('No se pudo usar la cámara: ' + err, 'danger');
+      });
+    });
+  })();
+</script>

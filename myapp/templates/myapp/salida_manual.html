@@ -13,6 +13,8 @@
       <div>Esta operación <strong>reduce el stock</strong> permanentemente. Usá esta función para productos averiados, pérdidas u otras bajas justificadas.</div>
     </div>
 
+    {% include 'myapp/_escaner.html' %}
+
     <form method="post" id="form-salida">
       {% csrf_token %}
 
@@ -76,50 +78,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script>
-  (function () {
-    const tbody = document.getElementById('formset-tbody');
-    const totalForms = document.getElementById('id_form-TOTAL_FORMS');
-
-    document.getElementById('btn-agregar-linea').addEventListener('click', function () {
-      const rows = tbody.querySelectorAll('tr.linea-detalle');
-      const idx = rows.length;
-      const lastRow = rows[rows.length - 1];
-      const newRow = lastRow.cloneNode(true);
-
-      newRow.querySelectorAll('[name], [id]').forEach(function (el) {
-        ['name', 'id', 'for'].forEach(function (attr) {
-          if (el.getAttribute(attr)) {
-            el.setAttribute(attr, el.getAttribute(attr).replace(/form-\d+-/, 'form-' + idx + '-'));
-          }
-        });
-        if (el.tagName === 'SELECT') el.value = '';
-        if (el.tagName === 'INPUT') {
-          el.value = el.type === 'number' ? 1 : '';
-        }
-      });
-
-      const btnQuitar = newRow.querySelector('.btn-quitar');
-      if (btnQuitar) btnQuitar.disabled = false;
-
-      tbody.appendChild(newRow);
-      totalForms.value = idx + 1;
-      attachQuitarListeners();
-    });
-
-    function attachQuitarListeners() {
-      tbody.querySelectorAll('.btn-quitar').forEach(function (btn) {
-        btn.onclick = function () {
-          const rows = tbody.querySelectorAll('tr.linea-detalle');
-          if (rows.length > 1) {
-            btn.closest('tr').remove();
-            totalForms.value = tbody.querySelectorAll('tr.linea-detalle').length;
-          }
-        };
-      });
-    }
-
-    attachQuitarListeners();
-  })();
-</script>
+{% include 'myapp/_lineas_stock_js.html' %}
 {% endblock %}

@@ -1,0 +1,76 @@
+{{ codigos|json_script:"codigos-productos" }}
+<script>
+  (function () {
+    const tbody = document.getElementById('formset-tbody');
+    const totalForms = document.getElementById('id_form-TOTAL_FORMS');
+    const codigos = JSON.parse(document.getElementById('codigos-productos').textContent);
+
+    function filas() {
+      return tbody.querySelectorAll('tr.linea-detalle');
+    }
+
+    function reindexar(fila, idx) {
+      fila.querySelectorAll('[name], [id]').forEach(function (el) {
+        ['name', 'id', 'for'].forEach(function (attr) {
+          if (el.getAttribute(attr)) {
+            el.setAttribute(attr, el.getAttribute(attr).replace(/form-\d+-/, 'form-' + idx + '-'));
+          }
+        });
+      });
+    }
+
+    function agregarFila() {
+      const rows = filas();
+      const fila = rows[rows.length - 1].cloneNode(true);
+      reindexar(fila, rows.length);
+      fila.querySelectorAll('select, input').forEach(function (el) {
+        el.value = el.type === 'number' ? 1 : '';
+      });
+      fila.querySelectorAll('.text-danger.small').forEach(function (el) { el.remove(); });
+      fila.querySelector('.btn-quitar').disabled = false;
+      tbody.appendChild(fila);
+      totalForms.value = rows.length + 1;
+      attachQuitarListeners();
+      return fila;
+    }
+
+    function attachQuitarListeners() {
+      tbody.querySelectorAll('.btn-quitar').forEach(function (btn) {
+        btn.onclick = function () {
+          if (filas().length > 1) {
+            btn.closest('tr').remove();
+            // Django espera índices consecutivos: sin esto se pierden líneas al guardar
+            filas().forEach(reindexar);
+            totalForms.value = filas().length;
+          }
+        };
+      });
+    }
+
+    // Escanear suma 1 si el producto ya está; si no, ocupa una línea vacía o agrega otra.
+    document.addEventListener('codigo-escaneado', function (e) {
+      const producto = codigos[e.detail];
+      if (!producto) {
+        avisoEscaner('No hay ningún producto activo con el código ' + e.detail + '.', 'danger');
+        return;
+      }
+      const rows = Array.from(filas());
+      let fila = rows.find(function (f) { return f.querySelector('select').value === String(producto); });
+      if (fila) {
+        const cantidad = fila.querySelector('input[type=number]');
+        cantidad.value = (parseInt(cantidad.value, 10) || 0) + 1;
+      } else {
+        fila = rows.find(function (f) { return !f.querySelector('select').value; }) || agregarFila();
+        fila.querySelector('select').value = producto;
+        fila.querySelector('input[type=number]').value = 1;
+      }
+      const select = fila.querySelector('select');
+      avisoEscaner(
+        select.options[select.selectedIndex].text + ': ' + fila.querySelector('input[type=number]').value, 'success'
+      );
+    });
+
+    document.getElementById('btn-agregar-linea').addEventListener('click', agregarFila);
+    attachQuitarListeners();
+  })();
+</script>

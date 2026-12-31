@@ -69,7 +69,7 @@
                     <th>Stock Mín.</th>
                     <th>Stock Actual</th>
                     <th>Ubicación</th>
-                    <th>Códigos QR</th>
+                    <th>Código de barras</th>
                     <th>Estado</th>
                     <th>Acciones</th>
                 </tr>
@@ -117,22 +117,10 @@
                         {% else %}—{% endif %}
                     </td>
                     <td>
-                        {% with qr_activo=producto.codigos_qr.all|first %}
-                        {% if qr_activo and qr_activo.activo %}
-                            <button type="button"
-                                class="btn btn-sm btn-outline-secondary"
-                                data-bs-toggle="modal"
-                                data-bs-target="#modalQR"
-                                data-nombre="{{ producto.nombre }}"
-                                data-codigo="{{ qr_activo.codigo }}"
-                                data-qr-url="{% url 'qr_image' pk=producto.pk %}"
-                                title="Ver QR">
-                                <i class="bi bi-qr-code"></i>
-                            </button>
-                        {% else %}
-                            <span class="text-muted small">—</span>
-                        {% endif %}
-                        {% endwith %}
+                        <code class="d-block small">{{ producto.codigo_barras }}</code>
+                        <a href="{% url 'etiqueta' producto.pk %}" class="btn btn-sm btn-outline-secondary" title="Imprimir etiqueta">
+                            <i class="bi bi-printer"></i> Etiqueta
+                        </a>
                     </td>
                     <td>
                         {% if not producto.activo %}
@@ -186,24 +174,6 @@
             </tbody>
         </table>
     </div>
-</div>
-
-<!-- Modal: imagen QR -->
-<div class="modal fade" id="modalQR" tabindex="-1" aria-labelledby="modalQRLabel" aria-hidden="true">
-  <div class="modal-dialog modal-sm modal-dialog-centered">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h6 class="modal-title fw-bold" id="modalQRLabel">
-          <i class="bi bi-qr-code me-2"></i><span id="modal-qr-nombre"></span>
-        </h6>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-      </div>
-      <div class="modal-body text-center">
-        <img id="modal-qr-img" src="" alt="Código QR" class="img-fluid mb-2" style="max-width:220px;">
-        <div class="text-muted small mt-1"><code id="modal-qr-codigo"></code></div>
-      </div>
-    </div>
-  </div>
 </div>
 
 <!-- Modal: toggle activo/inactivo -->
@@ -264,13 +234,6 @@
 
 {% block extra_js %}
 <script>
-  document.getElementById('modalQR').addEventListener('show.bs.modal', function (e) {
-    const btn = e.relatedTarget;
-    document.getElementById('modal-qr-nombre').textContent = btn.dataset.nombre;
-    document.getElementById('modal-qr-codigo').textContent = btn.dataset.codigo;
-    document.getElementById('modal-qr-img').src = btn.dataset.qrUrl;
-  });
-
   document.querySelectorAll('.btn-toggle-activo').forEach(function (btn) {
     btn.addEventListener('click', function () {
       const id = btn.dataset.id;

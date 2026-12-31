@@ -42,6 +42,13 @@
             </div>
 
             <div class="col-12">
+              <label class="form-label small fw-semibold">Código de barras</label>
+              {{ form.codigo_barras }}
+              <div class="form-text">Escanea el código que trae el producto. Si no tiene, déjalo vacío y se generará para imprimir su etiqueta.</div>
+              {% if form.codigo_barras.errors %}<div class="text-danger small mt-1">{{ form.codigo_barras.errors.0 }}</div>{% endif %}
+            </div>
+
+            <div class="col-12">
               <label class="form-label small fw-semibold">Descripción <span class="text-muted">(opcional)</span></label>
               {{ form.descripcion }}
               {% if form.descripcion.errors %}<div class="text-danger small mt-1">{{ form.descripcion.errors.0 }}</div>{% endif %}
@@ -111,22 +118,11 @@
       {% endif %}
 
       {% if editar %}
-      {% with qr_activo=producto.codigos_qr.all|first %}
-      {% if qr_activo and qr_activo.activo %}
-      <div class="card border-0 shadow-sm mb-4">
-        <div class="card-header bg-white border-0 pt-3">
-          <h6 class="mb-0 fw-bold"><i class="bi bi-qr-code me-2"></i>Código QR del Producto</h6>
-        </div>
-        <div class="card-body text-center">
-          <img src="{% url 'qr_image' pk=producto.pk %}" alt="QR {{ producto.nombre }}" style="width:180px;height:180px;" class="mb-2">
-          <div class="text-muted small"><code>{{ qr_activo.codigo }}</code></div>
-          <div class="text-muted" style="font-size:.75rem;">Creado el {{ qr_activo.fecha_creacion|date:"d/m/Y" }}
-            {% if qr_activo.creado_por %}por {{ qr_activo.creado_por.username }}{% endif %}
-          </div>
-        </div>
+      <div class="text-end mb-4">
+        <a href="{% url 'etiqueta' producto.pk %}" class="btn btn-sm btn-outline-secondary">
+          <i class="bi bi-printer me-1"></i> Imprimir etiqueta
+        </a>
       </div>
-      {% endif %}
-      {% endwith %}
       {% endif %}
 
       <div class="d-flex justify-content-end gap-2">
@@ -139,4 +135,13 @@
     </form>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  // El lector termina con Enter: no debe enviar el formulario a medio llenar.
+  document.getElementById('id_codigo_barras').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') e.preventDefault();
+  });
+</script>
 {% endblock %}

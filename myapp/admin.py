@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 from .models import (
-    Usuario, Producto, CodigoQR, StockInventario,
+    Usuario, Producto, StockInventario,
     Pedido, DetallePedido, MovimientoStock, Auditoria,
 )
 
@@ -18,13 +18,6 @@ class UsuarioAdmin(UserAdmin):
     list_filter = ('rol', 'is_staff', 'is_active')
 
 
-class CodigoQRInline(admin.TabularInline):
-    model = CodigoQR
-    extra = 0
-    fields = ('codigo', 'activo', 'creado_por', 'fecha_creacion')
-    readonly_fields = ('fecha_creacion',)
-
-
 class StockInventarioInline(admin.TabularInline):
     model = StockInventario
     extra = 0
@@ -34,10 +27,10 @@ class StockInventarioInline(admin.TabularInline):
 
 @admin.register(Producto)
 class ProductoAdmin(admin.ModelAdmin):
-    list_display = ('nombre', 'categoria', 'unidad_medida', 'stock_minimo', 'get_stock', 'get_ubicacion', 'fecha_creacion')
-    search_fields = ('nombre', 'categoria')
+    list_display = ('nombre', 'codigo_barras', 'categoria', 'unidad_medida', 'stock_minimo', 'get_stock', 'get_ubicacion', 'fecha_creacion')
+    search_fields = ('nombre', 'categoria', 'codigo_barras')
     list_filter = ('categoria', 'fecha_creacion')
-    inlines = [StockInventarioInline, CodigoQRInline]
+    inlines = [StockInventarioInline]
 
     @admin.display(description='Stock Disponible')
     def get_stock(self, obj):
@@ -52,25 +45,6 @@ class ProductoAdmin(admin.ModelAdmin):
             return obj.stock_inventario.ubicacion or '—'
         except StockInventario.DoesNotExist:
             return '—'
-
-
-@admin.register(CodigoQR)
-class CodigoQRAdmin(admin.ModelAdmin):
-    list_display = ('codigo', 'producto', 'activo', 'creado_por', 'fecha_creacion')
-    list_filter = ('activo', 'fecha_creacion')
-    search_fields = ('codigo', 'producto__nombre')
-    readonly_fields = ('fecha_creacion',)
-
-    def save_model(self, request, obj, form, change):
-        if not obj.creado_por:
-            obj.creado_por = request.user
-        super().save_model(request, obj, form, change)
-        if not change:
-            Auditoria.objects.create(
-                usuario=request.user,
-                accion='CREACION_QR',
-                descripcion=f'Código QR "{obj.codigo}" creado para producto "{obj.producto.nombre}"',
-            )
 
 
 class DetallePedidoInline(admin.TabularInline):

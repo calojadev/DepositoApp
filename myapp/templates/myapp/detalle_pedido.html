@@ -6,12 +6,6 @@
 
 {% block content %}
 
-{% comment %} Determinar si se muestran checkboxes según rol y estado del pedido {% endcomment %}
-{% if user.rol == 'operador' and not user.is_staff and pedido.estado == 'en_preparacion' %}
-  {% with es_operador_preparando=True es_supervisor_verificando=False %}
-  {% endwith %}
-{% endif %}
-
 <div class="row g-4">
   <!-- Cabecera del pedido -->
   <div class="col-12">
@@ -75,6 +69,9 @@
 
   <!-- Tabla de líneas del pedido -->
   <div class="col-12">
+    {% if verifica_despacho %}
+      {% include 'myapp/_escaner.html' %}
+    {% endif %}
     <div class="card border-0 shadow-sm">
       <div class="card-header bg-white border-0 pt-3">
         <h6 class="mb-0 fw-bold"><i class="bi bi-list-check me-2"></i>Productos del Pedido</h6>
@@ -85,18 +82,20 @@
             <tr>
               {% if user.rol == 'operador' and not user.is_staff and pedido.estado == 'en_preparacion' %}
               <th class="ps-3 text-center" style="width:50px">✓</th>
-              {% elif pedido.estado == 'completado' and user.rol == 'supervisor' or pedido.estado == 'completado' and user.is_staff %}
+              {% elif verifica_despacho %}
               <th class="ps-3 text-center" style="width:50px">✓</th>
               {% endif %}
               <th class="ps-3">Producto</th>
               <th class="text-center">Cant. Solicitada</th>
+              {% if verifica_despacho %}<th class="text-center" style="width:110px">Contado</th>{% endif %}
               <th class="text-center">Cant. Despachada</th>
               <th class="text-center">Estado Línea</th>
             </tr>
           </thead>
           <tbody>
             {% for detalle in detalles %}
-            <tr id="fila-detalle-{{ detalle.id }}">
+            <tr id="fila-detalle-{{ detalle.id }}" class="linea-pedido"
+                data-codigo="{{ detalle.producto.codigo_barras }}" data-cantidad="{{ detalle.cantidad_solicitada }}">
               {% if user.rol == 'operador' and not user.is_staff and pedido.estado == 'en_preparacion' %}
               <td class="text-center">
                 <input type="checkbox"
@@ -106,7 +105,7 @@
                        data-detalle-id="{{ detalle.id }}"
                        {% if detalle.estado_linea == 'completado' %}checked{% endif %}>
               </td>
-              {% elif pedido.estado == 'completado' and user.rol == 'supervisor' or pedido.estado == 'completado' and user.is_staff %}
+              {% elif verifica_despacho %}
               <td class="text-center">
                 <input type="checkbox"
                        class="form-check-input linea-check"
@@ -116,8 +115,15 @@
                        {% if detalle.estado_linea == 'completado' %}checked{% endif %}>
               </td>
               {% endif %}
-              <td class="ps-3 fw-semibold">{{ detalle.producto.nombre }}</td>
+              <td class="ps-3 fw-semibold nombre-producto">{{ detalle.producto.nombre }}</td>
               <td class="text-center">{{ detalle.cantidad_solicitada }}</td>
+              {% if verifica_despacho %}
+              <td>
+                <input type="number" min="0" class="form-control form-control-sm text-center contado"
+                       aria-label="Cantidad contada de {{ detalle.producto.nombre }}"
+                       value="{% if detalle.estado_linea == 'completado' %}{{ detalle.cantidad_solicitada }}{% endif %}">
+              </td>
+              {% endif %}
               <td class="text-center">{{ detalle.cantidad_despachada }}</td>
               <td class="text-center">
                 <span class="badge-estado-linea" id="badge-linea-{{ detalle.id }}">
@@ -137,7 +143,7 @@
             </tr>
             {% empty %}
             <tr>
-              <td colspan="5" class="text-center text-muted py-4">Este pedido no tiene productos cargados.</td>
+              <td colspan="6" class="text-center text-muted py-4">Este pedido no tiene productos cargados.</td>
             </tr>
             {% endfor %}
           </tbody>
@@ -153,17 +159,13 @@
         <i class="bi bi-arrow-left me-1"></i> Volver
       </a>
 
-      <!-- Botón editar: vendedor (propio), supervisor, admin -->
+      <!-- Botón editar: supervisor, admin -->
       {% if pedido.estado != 'despachado' and pedido.estado != 'cancelado' %}
         {% if user.rol == 'admin' or user.is_staff %}
         <a href="{% url 'editar_pedido' pedido.id %}" class="btn btn-outline-warning">
           <i class="bi bi-pencil me-1"></i> Editar
         </a>
         {% elif user.rol == 'supervisor' %}
-        <a href="{% url 'editar_pedido' pedido.id %}" class="btn btn-outline-warning">
-          <i class="bi bi-pencil me-1"></i> Editar
-        </a>
-        {% elif user.rol == 'vendedor' and pedido.usuario == user %}
         <a href="{% url 'editar_pedido' pedido.id %}" class="btn btn-outline-warning">
           <i class="bi bi-pencil me-1"></i> Editar
         </a>
@@ -183,7 +185,7 @@
       {% endif %}
 
       <!-- Botón "Despachar" para supervisor (pedido completado) -->
-      {% if pedido.estado == 'completado' and user.rol == 'supervisor' or pedido.estado == 'completado' and user.is_staff %}
+      {% if verifica_despacho %}
       <form method="post" action="{% url 'cambiar_estado' pedido.id %}">
         {% csrf_token %}
         <input type="hidden" name="estado" value="despachado" />
@@ -229,19 +231,19 @@
 {% endblock %}
 
 {% block extra_js %}
-{% if user.rol == 'operador' and not user.is_staff and pedido.estado == 'en_preparacion' %}
+{% if verifica_despacho or user.rol == 'operador' and not user.is_staff and pedido.estado == 'en_preparacion' %}
 <script>
 (function () {
   const checks = document.querySelectorAll('.linea-check');
-  const btnCompletar = document.getElementById('btn-completar');
+  const boton = document.getElementById('btn-completar') || document.getElementById('btn-despachar');
   const csrfToken = '{{ csrf_token }}';
 
   function actualizarBoton() {
     const total = checks.length;
     const chequeados = document.querySelectorAll('.linea-check:checked').length;
-    if (btnCompletar) {
-      btnCompletar.disabled = (chequeados < total);
-      btnCompletar.title = chequeados < total ? 'Verifica todos los productos primero' : '';
+    if (boton) {
+      boton.disabled = (chequeados < total);
+      boton.title = chequeados < total ? 'Verifica todos los productos primero' : '';
     }
   }
 
@@ -257,6 +259,7 @@
       })
         .then(function (r) { return r.json(); })
         .then(function (data) {
+          chk.disabled = false;
           if (data.ok) {
             const badge = document.getElementById('badge-linea-' + detalleId);
             if (data.nuevo_estado === 'completado') {
@@ -265,64 +268,79 @@
               badge.innerHTML = '<span class="badge bg-warning text-dark">Pendiente</span>';
             }
             actualizarBoton();
+            chk.dispatchEvent(new Event('guardada'));
           } else {
             chk.checked = !chk.checked;
           }
         })
-        .catch(function () { chk.checked = !chk.checked; })
-        .finally(function () { chk.disabled = false; });
+        .catch(function () {
+          chk.disabled = false;
+          chk.checked = !chk.checked;
+        });
     });
   });
 
   actualizarBoton();
 })();
 </script>
-{% elif pedido.estado == 'completado' and user.rol == 'supervisor' or pedido.estado == 'completado' and user.is_staff %}
+{% endif %}
+{% if verifica_despacho %}
 <script>
 (function () {
-  const checks = document.querySelectorAll('.linea-check');
-  const btnDespachar = document.getElementById('btn-despachar');
-  const csrfToken = '{{ csrf_token }}';
+  const lineas = Array.from(document.querySelectorAll('tr.linea-pedido'));
 
-  function actualizarBoton() {
-    const total = checks.length;
-    const chequeados = document.querySelectorAll('.linea-check:checked').length;
-    if (btnDespachar) {
-      btnDespachar.disabled = (chequeados < total);
-      btnDespachar.title = chequeados < total ? 'Verifica todos los productos primero' : '';
+  // La casilla solo queda marcada si lo contado coincide con lo pedido.
+  function sincronizar(fila) {
+    const chk = fila.querySelector('.linea-check');
+    const completa = Number(fila.querySelector('.contado').value) === Number(fila.dataset.cantidad);
+    // Con un guardado en curso se reintenta al terminar (evento "guardada").
+    if (!chk.disabled && chk.checked !== completa) {
+      chk.checked = completa;
+      chk.dispatchEvent(new Event('change'));
     }
   }
 
-  checks.forEach(function (chk) {
-    chk.addEventListener('change', function () {
-      const url = chk.dataset.url;
-      const detalleId = chk.dataset.detalleId;
-      chk.disabled = true;
-
-      fetch(url, {
-        method: 'POST',
-        headers: { 'X-CSRFToken': csrfToken, 'Content-Type': 'application/json' },
-      })
-        .then(function (r) { return r.json(); })
-        .then(function (data) {
-          if (data.ok) {
-            const badge = document.getElementById('badge-linea-' + detalleId);
-            if (data.nuevo_estado === 'completado') {
-              badge.innerHTML = '<span class="badge bg-success">Completado</span>';
-            } else {
-              badge.innerHTML = '<span class="badge bg-warning text-dark">Pendiente</span>';
-            }
-            actualizarBoton();
-          } else {
-            chk.checked = !chk.checked;
-          }
-        })
-        .catch(function () { chk.checked = !chk.checked; })
-        .finally(function () { chk.disabled = false; });
+  lineas.forEach(function (fila) {
+    const chk = fila.querySelector('.linea-check');
+    const contado = fila.querySelector('.contado');
+    contado.addEventListener('input', function () { sincronizar(fila); });
+    chk.addEventListener('guardada', function () {
+      if (contado.value !== '') sincronizar(fila);
+    });
+    // Marcado a mano (respaldo del escaneo)
+    chk.addEventListener('change', function (e) {
+      if (e.isTrusted) contado.value = chk.checked ? fila.dataset.cantidad : '';
     });
   });
 
-  actualizarBoton();
+  // Un UPC-A puede leerse con o sin el 0 inicial.
+  function normalizar(codigo) {
+    return /^0\d{12}$/.test(codigo) ? codigo.slice(1) : codigo;
+  }
+
+  document.addEventListener('codigo-escaneado', function (e) {
+    const delProducto = lineas.filter(function (f) {
+      return normalizar(f.dataset.codigo) === normalizar(e.detail);
+    });
+    if (!delProducto.length) {
+      avisoEscaner('El código ' + e.detail + ' no corresponde a ningún producto de este pedido.', 'danger');
+      return;
+    }
+    const fila = delProducto.find(function (f) { return !f.querySelector('.linea-check').checked; })
+      || delProducto[delProducto.length - 1];
+    const contado = fila.querySelector('.contado');
+    const pedida = Number(fila.dataset.cantidad);
+    contado.value = Number(contado.value) + 1;
+    sincronizar(fila);
+
+    const nombre = fila.querySelector('.nombre-producto').textContent;
+    const total = Number(contado.value);
+    if (total > pedida) {
+      avisoEscaner(nombre + ': sobran unidades (' + total + ' de ' + pedida + ').', 'danger');
+    } else {
+      avisoEscaner(nombre + ': ' + total + ' de ' + pedida + '.', total === pedida ? 'success' : 'muted');
+    }
+  });
 })();
 </script>
 {% endif %}

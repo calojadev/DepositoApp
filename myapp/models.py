@@ -1,12 +1,14 @@
 from django.db import models
 from django.contrib.auth.models import AbstractUser
 from django.conf import settings
+from django.core.validators import RegexValidator
+
+from . import barcodes
 
 
 class Usuario(AbstractUser):
     ROLES = [
         ('admin', 'Administrador'),
-        ('vendedor', 'Vendedor'),
         ('supervisor', 'Supervisor'),
         ('operador', 'Operador'),
     ]
@@ -23,6 +25,14 @@ class Usuario(AbstractUser):
 class Producto(models.Model):
     nombre = models.CharField(max_length=200)
     sku = models.CharField('SKU', max_length=50, unique=True, null=True, blank=True)
+    codigo_barras = models.CharField(
+        'Código de barras',
+        max_length=32,
+        unique=True,
+        null=True,
+        blank=True,
+        validators=[RegexValidator(r'^[!-~]+\Z', 'Usa solo letras sin acentos, números y símbolos, sin espacios.')],
+    )
     descripcion = models.TextField(blank=True)
     categoria = models.CharField(max_length=100, blank=True)
     unidad_medida = models.CharField(max_length=50, blank=True)
@@ -33,31 +43,25 @@ class Producto(models.Model):
     def __str__(self):
         return self.nombre
 
+    def save(self, *args, **kwargs):
+        self.codigo_barras = (self.codigo_barras or '').strip() or None
+        super().save(*args, **kwargs)
+        # Sin código del fabricante se asigna uno interno (necesita el pk ya creado).
+        if not self.codigo_barras:
+            self.codigo_barras = next(
+                codigo for codigo in barcodes.candidatos_internos(self.pk)
+                if not Producto.objects.filter(codigo_barras=codigo).exists()
+            )
+            super().save(update_fields=['codigo_barras'])
+
+    @classmethod
+    def buscar_por_codigo(cls, codigo):
+        """Devuelve el producto con ese código de barras, o None."""
+        return cls.objects.filter(codigo_barras__in=barcodes.variantes(codigo)).first()
+
     class Meta:
         verbose_name = 'Producto'
         verbose_name_plural = 'Productos'
-
-
-class CodigoQR(models.Model):
-    producto = models.ForeignKey(Producto, on_delete=models.CASCADE, related_name='codigos_qr')
-    codigo = models.CharField(max_length=100, unique=True)
-    activo = models.BooleanField(default=True)
-    fecha_creacion = models.DateTimeField(auto_now_add=True)
-    creado_por = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='codigos_qr_creados',
-    )
-
-    def __str__(self):
-        return f'{self.codigo} — {self.producto.nombre}'
-
-    class Meta:
-        verbose_name = 'Código QR'
-        verbose_name_plural = 'Códigos QR'
-        ordering = ['-fecha_creacion']
 
 
 class StockInventario(models.Model):
@@ -173,6 +177,7 @@ class Auditoria(models.Model):
         ('CAMBIO_ESTADO', 'Cambio de estado de pedido'),
         ('DESCUENTO_STOCK', 'Descuento de stock'),
         ('CREACION_QR', 'Creación de código QR'),
+        ('CODIGO_BARRAS', 'Generación de código de barras'),
         ('MOVIMIENTO_STOCK', 'Movimiento de stock'),
     ]
 

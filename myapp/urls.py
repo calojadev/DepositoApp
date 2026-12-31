@@ -14,9 +14,10 @@ urlpatterns = [
     path('productos/<int:pk>/editar/', views.editar_producto, name='editar_producto'),
     path('productos/<int:pk>/eliminar/', views.eliminar_producto, name='eliminar_producto'),
     path('productos/<int:pk>/toggle-activo/', views.toggle_activo_producto, name='toggle_activo_producto'),
-    path('productos/<int:pk>/qr.png', views.qr_image, name='qr_image'),
+    path('productos/<int:pk>/etiqueta/', views.etiqueta, name='etiqueta'),
+    path('productos/<int:pk>/etiqueta.pdf', views.etiqueta_pdf, name='etiqueta_pdf'),
     path('stock/entrada/', views.entrada_stock, name='entrada_stock'),
     path('stock/salida/', views.salida_manual, name='salida_manual'),
-    path('qr/', views.escanear_qr, name='escanear_qr'),
+    path('escanear/', views.escanear_codigo, name='escanear_codigo'),
     path('movimientos/', views.movimientos, name='movimientos'),
 ]

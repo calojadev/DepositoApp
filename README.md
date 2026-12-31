@@ -1,11 +1,11 @@
 # 📦 DepositoApp — Sistema de Gestión de Pedidos y Stock
 
-> Sistema integral de gestión de almacén con autenticación basada en roles, escaneo de códigos QR y control de inventario en tiempo real. Desarrollado con **Django + PostgreSQL** y listo para producción. Este proyecto está basado en mi experiencia previa trabajando como auxiliar de logistica para una empresa importadora y distribuidora de aceites para motor y derivados de petroleo.
+> Sistema integral de gestión de almacén con autenticación basada en roles, escaneo de códigos de barras y control de inventario en tiempo real. Desarrollado con **Django + PostgreSQL** y listo para producción. Este proyecto está basado en mi experiencia previa trabajando como auxiliar de logistica para una empresa importadora y distribuidora de aceites para motor y derivados de petroleo.
 
 ## ⚡ Características Principales
 
 ### 🔐 Gestión de Usuarios con Control de Acceso Granular
-- **4 roles de usuario**: Admin, Supervisor, Operador, Vendedor
+- **3 roles de usuario**: Admin, Supervisor, Operador
 - Control basado en permisos a nivel de vista y modelo
 - Autenticación segura con hashing de contraseñas
 - Audit trail completo de acciones críticas
@@ -25,11 +25,11 @@
 - Deducción automática y sincronizada en cambios de estado
 - Concurrencia protegida con `select_for_update`
 
-### 📱 Escaneo QR Integrado
-- Generación y gestión de códigos QR por producto
-- Escaneo para consulta de información y stock
-- Identificación de productos en operaciones de almacén
-- Trazabilidad con registro de creador y fecha
+### 📱 Códigos de Barras
+- Registro del código del fabricante, o generación de un EAN-13 interno si el producto no tiene
+- Etiquetas en PDF: impresora térmica (50×25 mm) u hoja A4 con 24 etiquetas
+- Lector USB/Bluetooth, con la cámara como respaldo (en celulares requiere HTTPS)
+- Escaneo en entrada/salida de stock y verificación de despachos contando unidades
 
 ### 🧪 Testing Comprehensivo
 - **Cobertura de lógica crítica**: Transiciones de estado, deducción de stock, permisos
@@ -53,7 +53,7 @@
 | **Lenguaje** | Python | 3.10+ |
 | **BD Relacional** | PostgreSQL | 16 |
 | **Frontend** | Bootstrap 5 + Vanilla JS | - |
-| **QR Codes** | qrcode | 8.2 |
+| **Etiquetas PDF y códigos de barras** | reportlab | 5.2.0 |
 | **Contenedorización** | Docker & Docker Compose | - |
 | **Env Management** | django-environ | 0.11.2 |
 | **Driver BD** | psycopg2-binary | 2.9.9 |
@@ -105,16 +105,18 @@ docker-compose exec web python manage.py createsuperuser
 ```
 ENTRADA DE PEDIDO
     ↓
-Supervisor/Operador recibe pedido
+Supervisor crea el pedido (PENDIENTE)
+    ↓
+Operador recibe el pedido
     ↓
 Cambiar estado → EN_PREPARACION
     ↓
-Operador verifica líneas (QR)
+Operador verifica líneas
     ↓
 Cambiar estado → COMPLETADO
 (Líneas se resetean para re-verificación del Supervisor)
     ↓
-Supervisor verifica todas las líneas
+Supervisor verifica las líneas (escaneando o a mano)
     ↓
 Cambiar estado → DESPACHADO
     ↓
@@ -143,6 +145,8 @@ DepositoApp/
 └── myapp/                    # Aplicación principal
     ├── models.py             # Modelos: Usuario, Pedido, Stock, etc.
     ├── forms.py              # Formularios Django
+    ├── barcodes.py           # Generación y búsqueda de códigos de barras
+    ├── etiquetas.py          # PDF de etiquetas
     ├── permissions.py        # Lógica de permisos centralizada
     ├── decorators.py         # Decoradores reutilizables
     │
@@ -150,7 +154,7 @@ DepositoApp/
     │   ├── pedidos.py        # Gestión de pedidos
     │   ├── stock.py          # Movimientos de stock
     │   ├── productos.py      # Catálogo de productos
-    │   └── qr.py             # Escaneo y generación QR
+    │   └── codigos.py        # Búsqueda por código de barras
     │
     ├── templates/myapp/      # Templates HTML con Bootstrap 5
     │   ├── base.html         # Template base
@@ -164,7 +168,7 @@ DepositoApp/
     │   ├── test_pedidos.py   # Tests de transiciones de estado
     │   └── test_stock.py     # Tests de inventario
     │
-    └── migrations/           # Migraciones de BD (9 migraciones)
+    └── migrations/           # Migraciones de BD (11 migraciones)
 ```
 
 ---
@@ -175,9 +179,8 @@ DepositoApp/
 ```python
 Roles disponibles:
 - Admin (acceso total)
-- Supervisor (verifica y despacha pedidos)
+- Supervisor (crea, verifica y despacha pedidos)
 - Operador (prepara pedidos, verifica líneas)
-- Vendedor (crea pedidos, ve sus propios pedidos)
 ```
 
 ### **Pedido**
@@ -206,16 +209,15 @@ Auditado (usuario, fecha, tipo)
 Tipos: Entrada, Salida, Ajuste
 ```
 
-### **CodigoQR**
+### **Producto**
 ```python
-ForeignKey a Producto
-Trazable (creado_por, fecha_creacion)
+codigo_barras: único; si se deja vacío se genera un EAN-13 interno (prefijos 20-29)
 ```
 
 ### **Auditoria**
 ```python
 Registro inmutable de acciones críticas
-Acciones: Cambio de estado, Descuento de stock, Creación QR, Movimiento stock
+Acciones: Cambio de estado, Descuento de stock, Generación de código de barras, Movimiento stock
 ```
 
 ---
@@ -229,11 +231,10 @@ La suite de pruebas valida:
 ✓ Operador puede cambiar pendiente → en_preparacion
 ✓ Operador no puede saltar a completado sin verificar líneas
 ✓ Supervisor puede despachar con líneas completadas
-✓ Vendedor no puede cambiar estado
+✓ Supervisor puede crear pedidos
 
 # Tests de permisos
-✓ Vendedor ve solo sus propios pedidos
-✓ Vendedor no puede editar pedidos despachados
+✓ Operador no puede crear ni editar pedidos
 ✓ Admin ve todos los pedidos
 
 # Tests de inventario

@@ -13,12 +13,6 @@ class RolesTestCase(TestCase):
         self.admin = Usuario.objects.create_user(
             username='admin1', password='pass1234', rol='admin', is_staff=True,
         )
-        self.vendedor = Usuario.objects.create_user(
-            username='vendedor1', password='pass1234', rol='vendedor',
-        )
-        self.otro_vendedor = Usuario.objects.create_user(
-            username='vendedor2', password='pass1234', rol='vendedor',
-        )
         self.supervisor = Usuario.objects.create_user(
             username='supervisor1', password='pass1234', rol='supervisor',
         )
@@ -34,7 +28,7 @@ class RolesTestCase(TestCase):
     def crear_pedido(self, usuario=None, estado='pendiente', detalles=None):
         """detalles: lista de tuplas (producto, cantidad_solicitada, estado_linea)."""
         pedido = Pedido.objects.create(
-            usuario=usuario or self.vendedor,
+            usuario=usuario or self.supervisor,
             nombre_cliente='Cliente Test',
             estado=estado,
         )

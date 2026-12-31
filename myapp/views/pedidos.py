@@ -15,15 +15,9 @@ ESTADOS_ACTIVOS = ['pendiente', 'en_preparacion', 'completado']
 PEDIDOS_POR_PAGINA = 20
 
 
-@rol_required('admin', 'vendedor', 'supervisor', 'operador')
+@rol_required('admin', 'supervisor', 'operador')
 def dashboard(request):
-    user = request.user
-    rol = getattr(user, 'rol', 'operador')
-
-    if rol == 'vendedor' and not user.is_staff:
-        qs_base = Pedido.objects.filter(usuario=user)
-    else:
-        qs_base = Pedido.objects.all()
+    qs_base = Pedido.objects.all()
 
     context = {
         'total_pedidos': qs_base.count(),
@@ -38,16 +32,11 @@ def dashboard(request):
     return render(request, 'myapp/dashboard.html', context)
 
 
-@rol_required('admin', 'vendedor', 'supervisor', 'operador')
+@rol_required('admin', 'supervisor', 'operador')
 def pedidos(request):
-    user = request.user
-    rol = getattr(user, 'rol', 'operador')
     estado_filtro = request.GET.get('estado', '')
 
     qs = Pedido.objects.select_related('usuario').order_by('fecha_pedido')
-
-    if rol == 'vendedor' and not user.is_staff:
-        qs = qs.filter(usuario=user)
 
     if estado_filtro:
         qs = qs.filter(estado=estado_filtro)
@@ -64,10 +53,7 @@ def pedidos(request):
         )['total'] or 0
         pedidos_list.append({'pedido': pedido, 'total_unidades': total_unidades})
 
-    if rol == 'vendedor' and not user.is_staff:
-        qs_count = Pedido.objects.filter(usuario=user)
-    else:
-        qs_count = Pedido.objects.all()
+    qs_count = Pedido.objects.all()
 
     context = {
         'pedidos_list': pedidos_list,
@@ -233,12 +219,12 @@ def toggle_linea_completado(request, pk, detalle_pk):
     })
 
 
-@rol_required('vendedor', 'admin')
+@rol_required('supervisor', 'admin')
 def crear_pedido(request):
     DetallePedidoFormSet = modelformset_factory(
         DetallePedido,
         form=DetallePedidoForm,
-        extra=1,
+        extra=0,
         min_num=1,
         validate_min=True,
         can_delete=False,
@@ -270,15 +256,10 @@ def crear_pedido(request):
     return render(request, 'myapp/crear_pedido.html', context)
 
 
-@rol_required('vendedor', 'supervisor', 'admin')
+@rol_required('supervisor', 'admin')
 def editar_pedido(request, pk):
     pedido = get_object_or_404(Pedido, pk=pk)
     user = request.user
-
-    # Vendedor solo puede editar sus propios pedidos
-    if permissions.vendedor_sin_acceso_a_pedido(user, pedido):
-        messages.error(request, 'No tienes permiso para editar este pedido.')
-        return redirect('pedidos')
 
     # No se puede editar un pedido ya despachado o cancelado
     if pedido.estado in ('despachado', 'cancelado'):
@@ -291,7 +272,7 @@ def editar_pedido(request, pk):
     DetallePedidoFormSet = modelformset_factory(
         DetallePedido,
         form=DetallePedidoForm,
-        extra=1,
+        extra=0,
         min_num=1,
         validate_min=True,
         can_delete=True,
@@ -342,15 +323,9 @@ def editar_pedido(request, pk):
     return render(request, 'myapp/editar_pedido.html', context)
 
 
-@rol_required('admin', 'vendedor', 'supervisor', 'operador')
+@rol_required('admin', 'supervisor', 'operador')
 def detalle_pedido(request, pk):
     pedido = get_object_or_404(Pedido.objects.select_related('usuario'), pk=pk)
-    user = request.user
-
-    if permissions.vendedor_sin_acceso_a_pedido(user, pedido):
-        messages.error(request, 'No tienes permiso para ver este pedido.')
-        return redirect('pedidos')
-
     detalles = pedido.detalles.select_related('producto__stock_inventario')
     todas_completadas = detalles.exists() and not detalles.exclude(estado_linea='completado').exists()
 
@@ -359,5 +334,6 @@ def detalle_pedido(request, pk):
         'detalles': detalles,
         'estados': Pedido.ESTADOS,
         'todas_completadas': todas_completadas,
+        'verifica_despacho': pedido.estado == 'completado' and permissions.puede_despachar(request.user),
     }
     return render(request, 'myapp/detalle_pedido.html', context)
